@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tambola Elite V21</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #00E5FF; --accent: #7000FF; --bg: #0a0a0f; --glass: rgba(255, 255, 255, 0.07); }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+        body { font-family: 'Outfit', sans-serif; background: var(--bg); color: #fff; height: 100vh; overflow: hidden; }
+        
+        .app-container { height: 100vh; display: flex; flex-direction: column; padding: 8px; max-width: 450px; margin: auto; }
+
+        /* HEADER */
+        .header { display: flex; justify-content: space-between; padding: 8px 12px; background: var(--glass); border-radius: 12px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.1); }
+        .header-item { display: flex; flex-direction: column; }
+        .header-item small { font-size: 8px; color: #888; text-transform: uppercase; }
+        .header-item span { font-size: 13px; font-weight: 700; color: var(--primary); }
+
+        /* FIXED DIVIDENDS (NO SCROLL) */
+        .div-section { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 4px; 
+            margin-bottom: 8px;
+        }
+        .div-card { 
+            background: var(--glass); 
+            padding: 6px 10px; 
+            border-radius: 10px; 
+            border: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 38px;
+        }
+        .div-info b { font-size: 10px; display: block; color: #eee; }
+        .div-info small { font-size: 9px; color: var(--primary); font-weight: 900; }
+        .claim-btn { 
+            background: var(--accent); color: #fff; border: none; 
+            padding: 4px 8px; border-radius: 5px; font-size: 8px; 
+            font-weight: 900; cursor: pointer;
+        }
+        .win-tag { font-size: 9px; color: #00FF88; font-weight: 900; }
+
+        /* TICKET AREA */
+        .ticket-box { background: rgba(255,255,255,0.03); border-radius: 15px; padding: 8px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 8px; }
+        .grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
+        .cell { 
+            aspect-ratio: 1/1; background: #161625; border-radius: 6px; 
+            display: flex; align-items: center; justify-content: center; 
+            font-size: 15px; font-weight: 900; color: #fff; border: 1px solid rgba(255,255,255,0.05);
+        }
+        .cell.marked { background: var(--primary); color: #000; box-shadow: 0 0 10px var(--primary); border: none; }
+        .cell.empty { background: transparent; border: none; }
+
+        /* CALLER DISPLAY */
+        .caller-panel { 
+            flex-grow: 1; display: flex; flex-direction: column; 
+            justify-content: space-between; background: var(--glass); 
+            border-radius: 20px; padding: 12px; border: 1px solid rgba(112,0,255,0.3);
+        }
+        .caller-main { display: flex; justify-content: space-between; align-items: center; }
+        .num-now { font-size: 55px; font-weight: 900; color: #fff; text-shadow: 0 0 15px var(--primary); }
+        .history { font-size: 10px; color: #666; text-align: right; line-height: 1.4; }
+
+        .btn-draw { 
+            background: var(--primary); color: #000; border: none; border-radius: 12px; 
+            padding: 14px; font-size: 14px; font-weight: 900; width: 100%; 
+            margin-top: 8px; box-shadow: 0 4px 15px rgba(0,229,255,0.2);
+        }
+
+        #view-setup { height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 40px; text-align: center; }
+        .inp { background: var(--glass); border: 1px solid #333; color: #fff; padding: 15px; border-radius: 10px; margin-bottom: 10px; width: 100%; text-align: center; font-size: 16px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="view-setup">
+        <h1 style="color:var(--primary); font-size:35px; font-weight:900;">TAMBOLA</h1>
+        <p style="color:#555; font-size:10px; margin-bottom:30px;">STRICT PRO V21</p>
+        <input type="text" id="inp-name" class="inp" placeholder="APNA NAAM">
+        <button class="btn-draw" onclick="init(true)">HOST GAME</button>
+        <div style="height:15px;"></div>
+        <input type="text" id="inp-room" class="inp" placeholder="ROOM ID">
+        <button class="btn-draw" style="background:var(--accent); color:#fff;" onclick="init(false)">JOIN GAME</button>
+    </div>
+
+    <div id="view-game" class="hidden">
+        <div class="header">
+            <div class="header-item"><small>Host</small><span id="host-name">...</span></div>
+            <div class="header-item" style="text-align:right;"><small>Status</small><span style="color:#00FF88;">● LIVE SYNC</span></div>
+        </div>
+
+        <div class="div-section" id="prize-container"></div>
+
+        <div class="ticket-box">
+            <div style="margin-bottom:6px; display:flex; justify-content:space-between; font-size:9px; font-weight:900; color:#444;">
+                <span id="player-label">PLAYER</span>
+                <span>MY TICKET</span>
+            </div>
+            <div class="grid" id="ticket-grid"></div>
+        </div>
+
+        <div class="caller-panel">
+            <div class="caller-main">
+                <div class="num-now" id="big-num">--</div>
+                <div class="history" id="history-box">HISTORY<br>Waiting...</div>
+            </div>
+            <div id="host-controls" class="hidden">
+                <button class="btn-draw" onclick="draw()">CALL NEXT NUMBER</button>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px; margin-top:5px;">
+                    <button class="btn-draw" style="padding:8px; font-size:9px; background:#25D366;" onclick="shareWA()">WHATSAPP</button>
+                    <button class="btn-draw" style="padding:8px; font-size:9px; background:#666;" onclick="copyInvite()">COPY ID</button>
+                </div>
+            </div>
+            <div id="player-msg" style="text-align:center; font-size:9px; color:#333; font-weight:900; margin-top:5px;">ENCRYPTED P2P CONNECTION</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let peer, conn, isHost, myTicket = [], called = [], lastSpoken = null;
+    
+    // Dividends Data
+    let dividends = [
+        {id: "early5", name: "Early 5", amt: 20, win: null},
+        {id: "top", name: "Top Line", amt: 15, win: null, row: 0},
+        {id: "mid", name: "Mid Line", amt: 15, win: null, row: 1},
+        {id: "bot", name: "Bot Line", amt: 15, win: null, row: 2},
+        {id: "corner", name: "Corners", amt: 15, win: null},
+        {id: "breakfast", name: "Breakfast", amt: 20, win: null, cols: [0,1,2]},
+        {id: "lunch", name: "Lunch", amt: 20, win: null, cols: [3,4,5]},
+        {id: "dinner", name: "Dinner", amt: 20, win: null, cols: [6,7,8]},
+        {id: "fh1", name: "House 1", amt: 70, win: null, fh: true},
+        {id: "fh2", name: "House 2", amt: 50, win: null, fh: true}
+    ];
+
+    function init(hostMode) {
+        const name = document.getElementById('inp-name').value.trim();
+        if(!name) return alert("Enter Name");
+        isHost = hostMode;
+        peer = new Peer();
+
+        peer.on('open', id => {
+            document.getElementById('view-setup').classList.add('hidden');
+            document.getElementById('view-game').classList.remove('hidden');
+            document.getElementById('player-label').innerText = name.toUpperCase();
+            buildTicket();
+            if(isHost) {
+                document.getElementById('host-name').innerText = name;
+                document.getElementById('host-controls').classList.remove('hidden');
+                document.getElementById('player-msg').classList.add('hidden');
+                peer.on('connection', c => {
+                    c.on('data', d => {
+                        if(d.type === 'CLAIM') validateClaim(d);
+                    });
+                });
+                setInterval(broadcast, 1500);
+            } else {
+                startSync(name);
+            }
+        });
+    }
+
+    function startSync(name) {
+        const rid = document.getElementById('inp-room').value.trim();
+        conn = peer.connect(rid);
+        conn.on('data', d => {
+            if(d.type === 'SYNC') {
+                called = d.called; dividends = d.dividends;
+                document.getElementById('host-name').innerText = d.hostName;
+                document.getElementById('big-num').innerText = d.last || '--';
+                document.getElementById('history-box').innerHTML = "LAST 4<br>" + called.slice(-4).reverse().join(', ');
+                renderPrizes();
+                if(d.last && d.last !== lastSpoken) { speak(d.last); lastSpoken = d.last; }
+            }
+        });
+    }
+
+    function broadcast() {
+        if(!isHost) return;
+        const data = { type: 'SYNC', called, dividends, hostName: document.getElementById('inp-name').value, last: called[called.length-1] };
+        Object.values(peer.connections).forEach(conns => conns.forEach(c => c.send(data)));
+        renderPrizes();
+        document.getElementById('big-num').innerText = called[called.length-1] || '--';
+        document.getElementById('history-box').innerHTML = "LAST 4<br>" + called.slice(-4).reverse().join(', ');
+    }
+
+    function draw() {
+        if(!isHost || called.length >= 90) return;
+        let n; do { n = Math.floor(Math.random()*90)+1; } while(called.includes(n));
+        called.push(n); broadcast(); speak(n); lastSpoken = n;
+    }
+
+    function validateClaim(d) {
+        if(!isHost) return;
+        const p = dividends[d.idx];
+        if(p.win) return;
+
+        // 1. MUST: All marked numbers must be in Host's called list
+        const allCalled = d.marked.every(n => called.includes(n));
+        if(!allCalled) return;
+
+        // 2. MUST: Numbers must exist in the player's actual ticket
+        const ticketNumbers = d.ticket.flat().filter(n => n !== 0);
+        const validMarked = d.marked.filter(n => ticketNumbers.includes(n));
+
+        let passed = false;
+
+        // Pattern Logic
+        if(p.id === "early5") { if(validMarked.length >= 5) passed = true; }
+        else if(p.row !== undefined) {
+            const rowNums = d.ticket[p.row].filter(n => n !== 0);
+            if(rowNums.every(n => validMarked.includes(n))) passed = true;
+        }
+        else if(p.id === "corner") {
+            const corners = [d.ticket[0][0], d.ticket[0][8], d.ticket[2][0], d.ticket[2][8]].filter(n => n !== 0);
+            if(corners.every(n => validMarked.includes(n))) passed = true;
+        }
+        else if(p.cols) {
+            const colNums = d.ticket.map(r => p.cols.map(c => r[c])).flat().filter(n => n !== 0);
+            if(colNums.every(n => validMarked.includes(n))) passed = true;
+        }
+        else if(p.fh) {
+            if(ticketNumbers.every(n => validMarked.includes(n))) passed = true;
+        }
+
+        if(passed) {
+            dividends[d.idx].win = d.name;
+            broadcast();
+            confetti({particleCount: 150, spread: 60, origin: { y: 0.6 }});
+        }
+    }
+
+    function buildTicket() {
+        const grid = Array.from({length: 3}, () => Array(9).fill(0));
+        const pools = Array.from({length: 9}, (_, i) => {
+            let s = (i === 0 ? 1 : i * 10), e = (i === 8 ? 90 : i * 10 + 9);
+            return Array.from({length: e-s+1}, (_, j) => s+j).sort(() => Math.random() - 0.5);
+        });
+        for(let r=0; r<3; r++) {
+            let cols = [0,1,2,3,4,5,6,7,8].sort(() => Math.random() - 0.5).slice(0, 5);
+            cols.forEach(c => grid[r][c] = pools[c].pop());
+        }
+        for(let c=0; c<9; c++) {
+            let t = []; for(let r=0; r<3; r++) if(grid[r][c]) t.push(grid[r][c]);
+            t.sort((a,b)=>a-b); let idx=0;
+            for(let r=0; r<3; r++) if(grid[r][c]) grid[r][c] = t[idx++];
+        }
+        myTicket = grid;
+        const container = document.getElementById('ticket-grid');
+        container.innerHTML = '';
+        grid.flat().forEach(n => {
+            const el = document.createElement('div');
+            el.className = n ? 'cell' : 'cell empty';
+            el.innerText = n || '';
+            if(n) el.onclick = () => { if(called.includes(n)) el.classList.toggle('marked'); };
+            container.appendChild(el);
+        });
+    }
+
+    function renderPrizes() {
+        document.getElementById('prize-container').innerHTML = dividends.map((d, i) => `
+            <div class="div-card">
+                <div class="div-info">
+                    <b>${d.name}</b>
+                    <small>₹${d.amt}</small>
+                </div>
+                ${d.win ? `<span class="win-tag">🏆 ${d.win}</span>` : 
+                `<button class="claim-btn" onclick="sendClaim(${i})">CLAIM</button>`}
+            </div>`).join('');
+    }
+
+    function sendClaim(idx) {
+        const marked = Array.from(document.querySelectorAll('.cell.marked')).map(el => parseInt(el.innerText));
+        const data = { type: 'CLAIM', idx, name: document.getElementById('inp-name').value, ticket: myTicket, marked };
+        if(isHost) validateClaim(data); else if(conn) conn.send(data);
+    }
+
+    function speak(n) { try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(n.toString())); } catch(e){} }
+    function copyInvite() { navigator.clipboard.writeText(peer.id).then(() => alert("Copied ID")); }
+    function shareWA() { window.open(`https://wa.me/?text=${encodeURIComponent("Join Tambola ID: " + peer.id)}`); }
+
+    window.onload = () => {
+        const p = new URLSearchParams(window.location.search);
+        if(p.has('room')) document.getElementById('inp-room').value = p.get('room');
+    };
+</script>
+</body>
+</html>
